@@ -805,7 +805,8 @@ JSON RULES
 2. DOL exists, is unmitigated, and matches the trade direction.
 3. POI is unmitigated, cited to a candle timestamp, and its proximal edge is on
    the correct side of price.
-4. Stop is beyond invalidation plus the symbol-aware buffer, never in the wick.
+4. Stop is beyond invalidation plus the symbol-aware buffer and meets the
+   supplied symbol/setup-timeframe volatility floor; it is never in the wick.
 5. Any nearer unused pool is documented as an interim checkpoint; TP1 is the
    first eligible unused structural pool after it. TP ordering is correct.
 6. RR arithmetic appears twice and matches risk/rr_tp1.
@@ -2539,14 +2540,24 @@ describe('fresh execution downstream validation', () => {
         expect(ctx.getPreferredStopAtrMultiplier({ minSLMultiplier: 5 })).toBe(3);
     });
 
-    it('keeps a structurally valid 2.1 pip FX stop as tight quality, not extreme', () => {
+    it('rejects a structurally anchored stop below the configured volatility floor', () => {
         const ctx = getContext();
         const result = ctx.evaluateStructuralStop({ direction: 'BUY', entry: 1.16000, stop_loss: 1.15979 }, {
             setup_timeframe: '1H', atr_rule_reference: 0.00100, absolute_min_sl: 0.00010,
             preferred_min_sl: 0.00050, maximum_reasonable_distance: 0.01000
         }, 'EUR/USD');
-        expect(result.status).toBe('VALID_STRUCTURAL_STOP');
-        expect(result.volatility_classification).toBe('TIGHT_BUT_STRUCTURAL');
+        expect(result.status).toBe('STOP_BELOW_VOLATILITY_FLOOR');
+        expect(result.hardReject).toBe(true);
+    });
+
+    it('rejects the XAU stop geometry that is below its 15M volatility floor', () => {
+        const ctx = getContext();
+        const result = ctx.evaluateStructuralStop({ direction: 'BUY', entry: 3655.03, stop_loss: 3651.03 }, {
+            setup_timeframe: '15M', atr_rule_reference: 6.80, absolute_min_sl: 0.68,
+            preferred_min_sl: 13.60, maximum_reasonable_distance: 68
+        }, 'XAU/USD');
+        expect(result.status).toBe('STOP_BELOW_VOLATILITY_FLOOR');
+        expect(result.hardReject).toBe(true);
     });
 
     it('hard rejects only an FX stop at or below the absolute execution floor', () => {
@@ -4070,7 +4081,7 @@ describe('canonical Market Mechanics production routing', () => {
             execution_confirmed: true, setup_formation_confirmed: true, market_mechanics_verified: true,
             structural_invalidation_detail: { level: 100.3, source: 'CAUSAL_OB_EXTREME' },
             structural_evidence_ids: ['SWEEP:1H:SELL:1', 'DISPLACEMENT:1H:SELL:1'],
-            target_candidates: [{ direction: 'SELL', level: 99, source: 'SELL_SIDE_LIQUIDITY' }]
+            target_candidates: [{ direction: 'SELL', level: 96, source: 'SELL_SIDE_LIQUIDITY' }]
         };
         const result = ctx.buildAdaptiveSetupCandidates({
             pair: 'XAU/USD', price: 100,
@@ -8569,7 +8580,7 @@ describe('live AI market context and prompt', () => {
         };
         const result = ctx.evaluateStructuralStop({ direction: 'BUY', entry: 1.10000, stop_loss: 1.09965 }, atrContext, 'EUR/USD');
         expect(result.status).toBe('VALID_STRUCTURAL_STOP');
-        expect(result.volatility_classification).toBe('TIGHT_BUT_STRUCTURAL');
+        expect(result.volatility_classification).toBe('NORMAL');
     });
 
     it('keeps wider structural stops valid when structure and maximum risk allow them', () => {

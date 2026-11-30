@@ -7147,18 +7147,39 @@ function evaluateStructuralStop(candidate, atrContext, pairLocal, symbolMetadata
         }
     }
     const riskDistance = Math.abs(entry - stopLoss);
-    // Pair minimums remain diagnostic references. A structurally valid stop is
-    // not rejected solely for being slightly tighter than that reference.
+    // `preferred_min_sl` is not merely a display preference. It is the
+    // symbol/setup-timeframe volatility floor that candidate construction uses
+    // when it prices a stop beyond the structural anchor. Allowing an external
+    // or manually assembled candidate to bypass that same floor created two
+    // execution paths: generated candidates received the configured room,
+    // while AI-selected candidates could be accepted with a noise-sized stop.
+    // Keep the validation path congruent with construction so every executable
+    // candidate is held to the same structural-risk geometry.
     const atrMultiple = atrContext.atr_rule_reference ? riskDistance / atrContext.atr_rule_reference : null;
     const absoluteMinSL = atrContext.absolute_min_sl ?? atrContext.extreme_too_tight_distance;
     if (absoluteMinSL && riskDistance <= absoluteMinSL) {
         return { status: 'EXTREME_TOO_TIGHT', hardReject: true, volatility_classification: 'EXTREME_TOO_TIGHT', reason: `SL distance ${riskDistance.toFixed(settings.prec)} is below absolute execution floor ${absoluteMinSL.toFixed(settings.prec)} and below minimum reasonable distance for ${atrContext.setup_timeframe}` };
     }
+    const preferredMinSL = atrContext.preferred_min_sl ?? atrContext.minimum_reasonable_distance;
+    // Stops are rounded to the symbol price precision before validation. Keep
+    // the comparison on that same grid so a value such as 0.7999999999999998
+    // is not rejected against a displayed 0.80 floor.
+    const precisionTolerance = Math.pow(10, -settings.prec) / 2;
+    if (preferredMinSL && riskDistance + precisionTolerance < preferredMinSL) {
+        return {
+            status: 'STOP_BELOW_VOLATILITY_FLOOR',
+            hardReject: true,
+            volatility_classification: 'STOP_BELOW_VOLATILITY_FLOOR',
+            reason: `SL distance ${riskDistance.toFixed(settings.prec)} is below the configured ${atrContext.setup_timeframe} volatility floor ${preferredMinSL.toFixed(settings.prec)}`,
+            riskDistance,
+            atrMultiple
+        };
+    }
     if (riskDistance > atrContext.maximum_reasonable_distance) {
         return { status: 'EXTREME_TOO_WIDE', hardReject: true, volatility_classification: 'EXTREME_TOO_WIDE', reason: `SL distance ${riskDistance.toFixed(settings.prec)} exceeds ${atrContext.setup_timeframe} maximum reasonable distance ${atrContext.maximum_reasonable_distance.toFixed(settings.prec)}` };
     }
     const volatilityClassification = Number.isFinite(atrMultiple)
-        ? (riskDistance < (atrContext.preferred_min_sl || (atrMultiple < 0.75 ? atrContext.atr_rule_reference * 0.75 : 0)) ? 'TIGHT_BUT_STRUCTURAL' : (atrMultiple > 6 ? 'WIDE_BUT_STRUCTURAL' : 'NORMAL'))
+        ? (atrMultiple > 6 ? 'WIDE_BUT_STRUCTURAL' : 'NORMAL')
         : 'NORMAL';
     return { status: 'VALID_STRUCTURAL_STOP', hardReject: false, volatility_classification: volatilityClassification, reason: `Structural stop is ${volatilityClassification}`, riskDistance, atrMultiple, quality_warning: volatilityClassification === 'TIGHT_BUT_STRUCTURAL' };
 }

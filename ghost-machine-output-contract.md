@@ -67,7 +67,8 @@ JSON RULES
 2. DOL exists, is unmitigated, and matches the trade direction.
 3. POI is unmitigated, cited to a candle timestamp, and its proximal edge is on
    the correct side of price.
-4. Stop is beyond invalidation plus the symbol-aware buffer, never in the wick.
+4. Stop is beyond invalidation plus the symbol-aware buffer and meets the
+   supplied symbol/setup-timeframe volatility floor; it is never in the wick.
 5. Any nearer unused pool is documented as an interim checkpoint; TP1 is the
    first eligible unused structural pool after it. TP ordering is correct.
 6. RR arithmetic appears twice and matches risk/rr_tp1.
