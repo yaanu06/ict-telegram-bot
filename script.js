@@ -20480,7 +20480,7 @@ function buildRawCandleAiCsvLines(source = {}, timeframe, asOfMs = Date.now(), p
     return lines;
 }
 
-function buildRawCandleAiGhostRules() {
+function buildRawCandleAiGhostRules(outputContract = RAW_CANDLE_AI_OUTPUT_CONTRACT) {
     return `=== GHOST MACHINE STRATEGY RULES === V6.2 (DIRECTIONAL LIQUIDITY TARGETS)
 ===  ABSOLUTE SYSTEM OVERRIDE: STRICT JSON ONLY  ===
 1. OUTPUT FORMAT: one valid, pretty-printed JSON object inside ONE markdown
@@ -20731,7 +20731,7 @@ and large bodies; otherwise use WEAK_RANGE. Web search must not replace packet c
 Minimum RR at TP1 = 2.00. If RR < 2.00, discard this POI and cascade
 to the next POI. If ALL POIs fail RR, return NO_TRADE.
 
-${RAW_CANDLE_AI_OUTPUT_CONTRACT}
+${outputContract}
 
 === STRUCTURED AUDIT (REPORT ONLY) ===
 Populate audit_report from the SAME closed candles and decision already selected.
@@ -20793,13 +20793,13 @@ function RAW_PACKET_DIAGNOSTIC(enabled) {
     return null;
 }
 
-function buildRawCandleAiPacket({ source = {}, symbol, price, precision = 2, asOfMs = Date.now(), quote = {} } = {}) {
+function buildRawCandleAiPacket({ source = {}, symbol, price, precision = 2, asOfMs = Date.now(), quote = {}, outputContract = RAW_CANDLE_AI_OUTPUT_CONTRACT } = {}) {
     const metadata = quote.symbol_metadata || source.symbol_metadata || {};
     const dailyCandles = rawTextPacketClosedCandles(source, '1D', asOfMs);
     const dailyBias = buildRawCandleAiDailyBias(dailyCandles);
     const daily = dailyBias.last;
     const macroLevels = buildRawCandleAiMacroLevels(source, asOfMs);
-    const ghostRules = buildRawCandleAiGhostRules();
+    const ghostRules = buildRawCandleAiGhostRules(outputContract);
     const ghostRulesText = ghostRules.join('\n');
     const serverClock = rawCandleAiServerClock(asOfMs);
     const candleCounts = Object.fromEntries(RAW_CANDLE_AI_TIMEFRAMES.map(timeframe => [
@@ -22430,15 +22430,15 @@ async function buildCurrentAiMarketPack(replayOverride = null) {
     const metadata = replay.quote?.symbol_metadata || replay.symbol_metadata || {};
     const price = Number(latestClosed?.c ?? replay.quote?.price ?? replay.current_price);
     if (!Number.isFinite(price)) throw new Error('Current scan has no canonical 5M reference price');
+    const contractResponse = await fetch('raw-candle-ai-output-contract.json', { cache: 'no-store' });
+    if (!contractResponse.ok) throw new Error('Could not load the raw-candle JSON output contract');
+    const contract = await contractResponse.json();
+    if (contract?.contract_version !== 'RAW_CANDLE_AI_OUTPUT_V6.2' || typeof contract?.schema_text !== 'string' || !contract.schema_text.includes('=== JSON CONTRACT ===')) {
+        throw new Error('Raw-candle JSON output contract is invalid');
+    }
     const generatedAt = new Date().toISOString();
     const safeSymbol = symbol.replace(/[^A-Z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'market';
     const timestamp = generatedAt.replace(/[:.]/g, '-');
-    const contract = {
-        contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2',
-        response_requirement: 'Return exactly one markdown code fence labelled json containing exactly one JSON object. Do not include prose before or after the fence.',
-        source_of_truth: 'This contract is generated from the same active raw-candle rules used by the market-data packet.',
-        schema_text: RAW_CANDLE_AI_OUTPUT_CONTRACT
-    };
     return {
         markdown: buildRawCandleAiPacket({
             source: replay,
@@ -22446,11 +22446,10 @@ async function buildCurrentAiMarketPack(replayOverride = null) {
             price,
             precision: rawTextPacketPrecision(symbol, metadata, latestClosed?.c),
             asOfMs,
-            quote: replay.quote || {}
+            quote: replay.quote || {},
+            outputContract: contract.schema_text
         }),
         filename: `raw-candle-ai-pack-${safeSymbol}-${timestamp}.md`,
-        contractJson: JSON.stringify(contract, null, 2),
-        contractFilename: `raw-candle-ai-output-contract-${safeSymbol}-${timestamp}.json`,
         symbol,
         caption: `Raw Candle AI Pack | ${symbol} | closed candles only | canonical scan ${currentScanArtifact?.scan_id || replay.scan_id || 'unknown'}`.slice(0, 1000)
     };
@@ -22478,19 +22477,6 @@ function downloadAiMarketPack(pack) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function downloadAiMarketPackContract(pack) {
-    const blob = new Blob([pack.contractJson], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = pack.contractFilename;
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 async function sendAiMarketPackToTelegram() {
     const button = document.getElementById('sendAiPackBtn');
     const originalLabel = button?.textContent || 'Send AI Pack to Telegram';
@@ -22504,40 +22490,25 @@ async function sendAiMarketPackToTelegram() {
         const initData = String(window.Telegram?.WebApp?.initData || '');
         if (!initData) {
             downloadAiMarketPack(pack);
-            downloadAiMarketPackContract(pack);
-            showNotif('Opened outside Telegram, so the raw-candle pack and its JSON output contract were downloaded', 'info');
+            showNotif('Opened outside Telegram, so the combined raw-candle AI Markdown was downloaded', 'info');
             return;
         }
         if (button) button.textContent = 'Sending to Telegram...';
-        const sendDocument = async ({ content, filename, caption, contentType = 'text/markdown; charset=utf-8' }) => {
-            const response = await fetch(`${getProxyBaseUrl()}/api/telegram/send-ai-pack`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    init_data: initData,
-                    document_base64: marketPackBase64(new TextEncoder().encode(content)),
-                    filename,
-                    caption,
-                    content_type: contentType
-                })
-            });
-            let result = {};
-            try { result = await response.json(); } catch (_) { result = {}; }
-            if (!response.ok || result.sent !== true) throw new Error(result.error || `Telegram could not deliver ${filename}`);
-        };
-        await sendDocument({
-            content: pack.markdown,
-            filename: pack.filename,
-            caption: pack.caption || `Raw Candle AI Pack | ${pack.symbol} | closed candles only`
+        const response = await fetch(`${getProxyBaseUrl()}/api/telegram/send-ai-pack`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                init_data: initData,
+                document_base64: marketPackBase64(new TextEncoder().encode(pack.markdown)),
+                filename: pack.filename,
+                caption: pack.caption || `Raw Candle AI Pack | ${pack.symbol} | closed candles only`
+            })
         });
-        await sendDocument({
-            content: pack.contractJson,
-            filename: pack.contractFilename,
-            caption: `Raw Candle AI Output Contract | ${pack.symbol} | use with the matching raw-candle pack`,
-            contentType: 'application/json; charset=utf-8'
-        });
+        let result = {};
+        try { result = await response.json(); } catch (_) { result = {}; }
+        if (!response.ok || result.sent !== true) throw new Error(result.error || 'Telegram could not deliver the AI Market Pack');
         window.Telegram?.WebApp?.HapticFeedback?.notificationOccurred?.('success');
-        showToast('Raw Candle AI pack and JSON output contract sent to your Telegram chat');
+        showToast('Raw Candle AI pack sent to your Telegram chat');
     } catch (error) {
         console.error('[AI MARKET PACK]', error);
         showNotif(error?.message || 'AI Market Pack could not be sent', 'error');

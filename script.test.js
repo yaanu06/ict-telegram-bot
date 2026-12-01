@@ -732,20 +732,25 @@ describe('canonical Telegram AI pack', () => {
             asOf,
             price: 100
         });
-        ctx.fetch = jest.fn();
-        const pack = await ctx.buildCurrentAiMarketPack(replay);
-        expect(ctx.fetch).not.toHaveBeenCalled();
-        expect(pack.filename).toMatch(/^raw-candle-ai-pack-XAU_USD-/);
-        expect(pack.contractFilename).toMatch(/^raw-candle-ai-output-contract-XAU_USD-/);
-        expect(JSON.parse(pack.contractJson)).toMatchObject({
-            contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2',
-            schema_text: expect.stringContaining('"action": "BUY_LIMIT" | "SELL_LIMIT" | "NO_TRADE"')
+        ctx.fetch = jest.fn(async url => {
+            expect(url).toBe('raw-candle-ai-output-contract.json');
+            return {
+                ok: true,
+                json: async () => ({
+                    contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2',
+                    schema_text: '=== JSON CONTRACT ===\n{\n  "action": "BUY_LIMIT" | "SELL_LIMIT" | "NO_TRADE"\n}'
+                })
+            };
         });
+        const pack = await ctx.buildCurrentAiMarketPack(replay);
+        expect(ctx.fetch).toHaveBeenCalledTimes(1);
+        expect(pack.filename).toMatch(/^raw-candle-ai-pack-XAU_USD-/);
         expect(pack.caption).toContain('canonical scan');
         expect(pack.markdown).toContain('=== AI TRADING PACKET: RAW CANDLE AI ===');
         expect(pack.markdown).toContain('V2_STRATEGY_MODE=RAW_CANDLE_AI');
         expect(pack.markdown).toContain('CANDIDATE_LIST_ENGINE=DISABLED');
         expect(pack.markdown).toContain('=== GHOST MACHINE STRATEGY RULES === V6.2');
+        expect(pack.markdown).toContain('=== JSON CONTRACT ===');
         expect(pack.markdown).not.toContain('RAW_CANDLE_CURRENT_OPPORTUNITY_V5.8');
     });
 });

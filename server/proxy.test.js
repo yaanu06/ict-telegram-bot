@@ -69,12 +69,16 @@ describe('market and AI proxy boundary', () => {
         }
     });
 
-    test('does not expose retired market-pack contracts', async () => {
+    test('does not expose retired market-pack contracts but serves the active raw-candle contract', async () => {
         const server = createProxyServer({ env: { PROXY_MAX_REQUESTS: '20' }, fetchImpl: jest.fn() });
         await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
         try {
             const contract = await request(server, 'GET', '/ghost-machine-output-contract.md');
             expect(contract.status).toBe(404);
+            const rawContract = await request(server, 'GET', '/raw-candle-ai-output-contract.json');
+            expect(rawContract.status).toBe(200);
+            expect(rawContract.headers['content-type']).toContain('application/json');
+            expect(rawContract.body).toMatchObject({ contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2' });
         } finally {
             await new Promise(resolve => server.close(resolve));
         }

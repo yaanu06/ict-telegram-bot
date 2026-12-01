@@ -28,7 +28,8 @@ const PUBLIC_ASSETS = {
     '/index.html': { file: 'index.html', type: 'text/html; charset=utf-8' },
     '/kronos-client.js': { file: 'kronos-client.js', type: 'application/javascript; charset=utf-8' },
     '/script.js': { file: 'script.js', type: 'application/javascript; charset=utf-8' },
-    '/style.css': { file: 'style.css', type: 'text/css; charset=utf-8' }
+    '/style.css': { file: 'style.css', type: 'text/css; charset=utf-8' },
+    '/raw-candle-ai-output-contract.json': { file: 'raw-candle-ai-output-contract.json', type: 'application/json; charset=utf-8' }
 };
 
 function normalizeSymbol(value) {
@@ -604,11 +605,7 @@ function createProxyServer({ env = process.env, fetchImpl = globalThis.fetch, no
                 try { body = JSON.parse(raw || '{}'); } catch { return jsonResponse(res, 400, { error: 'request body must be valid JSON' }, origin); }
                 const auth = validateTelegramInitData(body?.init_data, telegramBotToken, now());
                 if (!auth.valid) return jsonResponse(res, 401, { error: auth.reason }, origin);
-                const contentType = String(body?.content_type || 'text/markdown; charset=utf-8').toLowerCase();
-                if (!['text/markdown; charset=utf-8', 'application/json; charset=utf-8'].includes(contentType)) {
-                    return jsonResponse(res, 400, { error: 'document content type is unsupported' }, origin);
-                }
-                const encoded = String(body?.document_base64 || '').replace(/^data:(?:text\/markdown|application\/json)(?:;charset=utf-8)?;base64,/, '');
+                const encoded = String(body?.document_base64 || '').replace(/^data:text\/markdown(?:;charset=utf-8)?;base64,/, '');
                 if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
                     return jsonResponse(res, 400, { error: 'a valid Markdown document is required' }, origin);
                 }
@@ -620,7 +617,7 @@ function createProxyServer({ env = process.env, fetchImpl = globalThis.fetch, no
                     chatId: auth.chat_id,
                     document,
                     filename: body?.filename,
-                    contentType,
+                    contentType: 'text/markdown; charset=utf-8',
                     caption: body?.caption
                 });
                 return jsonResponse(res, 200, {
