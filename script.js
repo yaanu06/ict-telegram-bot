@@ -22369,7 +22369,7 @@ async function buildCurrentAiMarketPack(replayOverride = null) {
     const contractResponse = await fetch('raw-candle-ai-output-contract.json', { cache: 'no-store' });
     if (!contractResponse.ok) throw new Error('Could not load the raw-candle JSON output contract');
     const contract = await contractResponse.json();
-    if (contract?.contract_version !== 'RAW_CANDLE_AI_OUTPUT_V6.3' || typeof contract?.schema_text !== 'string' || !contract.schema_text.includes('=== JSON CONTRACT ===')) {
+    if (contract?.contract_version !== 'RAW_CANDLE_AI_OUTPUT_V6.2' || typeof contract?.schema_text !== 'string' || !contract.schema_text.includes('=== JSON CONTRACT ===')) {
         throw new Error('Raw-candle JSON output contract is invalid');
     }
     const generatedAt = new Date().toISOString();

@@ -78,7 +78,7 @@ describe('market and AI proxy boundary', () => {
             const rawContract = await request(server, 'GET', '/raw-candle-ai-output-contract.json');
             expect(rawContract.status).toBe(200);
             expect(rawContract.headers['content-type']).toContain('application/json');
-            expect(rawContract.body).toMatchObject({ contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.3' });
+            expect(rawContract.body).toMatchObject({ contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2' });
         } finally {
             await new Promise(resolve => server.close(resolve));
         }
