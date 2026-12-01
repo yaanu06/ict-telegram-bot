@@ -190,7 +190,7 @@ describe('market and AI proxy boundary', () => {
         const server = createProxyServer({ env: { TELEGRAM_BOT_TOKEN: botToken, PROXY_MAX_REQUESTS: '20' }, fetchImpl, now: () => nowMs });
         await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
         try {
-            const oversized = JSON.stringify({ init_data: initData, document_base64: 'A'.repeat(4.5 * 1024 * 1024), filename: 'huge.md' });
+            const oversized = JSON.stringify({ init_data: initData, document_base64: 'A'.repeat(12.5 * 1024 * 1024), filename: 'huge.md' });
             const response = await request(server, 'POST', '/api/telegram/send-ai-pack', { 'content-type': 'application/json' }, oversized);
             expect(response.status).toBe(413);
             expect(response.body.code).toBe('REQUEST_BODY_TOO_LARGE');
