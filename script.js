@@ -20723,7 +20723,17 @@ price_action_confirmation to "NONE - no execution trigger; wick/volume not appli
 In htf_context write Selected POI: NONE, state why every candidate failed, and
 state nearest opposing HTF liquidity pool (or NONE). For a trade, write
 Selected POI N at <proximal price> which is <distance> pts away, and explain
-each earlier discarded candidate with its distance or computed RR failure.`.split('\n');
+each earlier discarded candidate with its distance or computed RR failure.
+
+=== FINAL RESPONSE GATE (LAST INSTRUCTION) ===
+Return exactly ONE markdown code fence labelled json and nothing else. Its JSON
+object MUST contain every top-level key in the supplied JSON CONTRACT, using
+those exact key names. Do not add symbol, strategy, headings, tables, verdicts,
+or any prose outside the code fence. Before selecting NO_TRADE, re-read the
+RAW-CANDLE ARITHMETIC AUDIT and the Candidate List. A positive-width UNTOUCHED
+or PARTIAL FVG on the correct pending side is a real POI, not merely a zone to
+monitor. If it passes the stated 20-200 distance, stop and target RR gates,
+serialize the corresponding BUY_LIMIT or SELL_LIMIT.`.split('\n');
 }
 
 function rawPacketDiagnosticEnabled() {
@@ -20752,6 +20762,23 @@ function buildRawCandleAiPacket({ source = {}, symbol, price, precision = 2, asO
     const dailyBias = buildRawCandleAiDailyBias(dailyCandles);
     const daily = dailyBias.last;
     const macroLevels = buildRawCandleAiMacroLevels(source, asOfMs);
+    // This is an arithmetic cross-check over the exact same closed rows below,
+    // not a signal engine or candidate selector. It prevents an LLM from
+    // declaring a positive residual FVG "consumed" because it lost track of a
+    // wick while reading a long raw-candle table.
+    const verifiedFvgAudit = buildVerifiedMathFacts(source, symbol, price, precision, asOfMs).fvg_scan
+        .map(fvg => ({
+            timeframe: fvg.timeframe,
+            direction: fvg.direction,
+            formation_time: fvg.formation_time,
+            original_low: fvg.zone_low,
+            original_high: fvg.zone_high,
+            lifecycle: fvg.lifecycle,
+            residual_low: fvg.remaining_low,
+            residual_high: fvg.remaining_high,
+            signed_test: fvg.signed_test,
+            signed_test_rule: fvg.signed_test_rule
+        }));
     const ghostRules = buildRawCandleAiGhostRules(outputContract);
     const ghostRulesText = ghostRules.join('\n');
     const serverClock = rawCandleAiServerClock(asOfMs);
@@ -20803,6 +20830,14 @@ function buildRawCandleAiPacket({ source = {}, symbol, price, precision = 2, asO
         ...buildRawCandleAiFacts({ ...source, quote: { ...(source.quote || {}), ...quote } }, symbol, metadata, asOfMs, precision, price),
         ...buildRawCandleAiSwingMap(source, asOfMs, precision, price)
     ];
+    lines.push(
+        '',
+        '=== RAW-CANDLE ARITHMETIC AUDIT (FVG LIFECYCLE ONLY; NOT A SIGNAL ENGINE) ===',
+        'These values are mechanically calculated from the exported closed OHLC rows using the same A/C wick rule in Step 3. They do not choose a trade, direction, target, or rank. Use them to verify FVG lifecycle and residual bounds; the AI still performs structural selection.',
+        JSON.stringify(verifiedFvgAudit),
+        '=== END RAW-CANDLE ARITHMETIC AUDIT ===',
+        ''
+    );
     for (const timeframe of RAW_CANDLE_AI_TIMEFRAMES) {
         lines.push(...buildRawCandleAiCsvLines(source, timeframe, asOfMs, precision), '');
     }
