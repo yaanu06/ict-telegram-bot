@@ -14,7 +14,11 @@ const TIMEFRAME_INTERVALS = new Set(['1min', '5min', '15min', '1h', '4h', '1day'
 // The market analyst sends a bounded, machine-readable evidence package. Its
 // JSON encoding can be slightly larger than the one-megabyte prompt text, so
 // keep a finite proxy limit without truncating otherwise valid requests.
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
+// Markdown is base64-encoded for Telegram delivery, which expands it by ~33%.
+// The delivered document remains capped at 8 MiB below, so allow its JSON
+// envelope to reach 12 MiB rather than dropping a valid large raw-candle pack
+// at the browser transport layer.
+const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const DEFAULT_UPSTREAM_TIMEOUT_MS = 40_000;
 const MAX_UPSTREAM_TIMEOUT_MS = 44_000;
 const DEFAULT_WINDOW_MS = 60_000;
