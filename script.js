@@ -20480,7 +20480,7 @@ function buildRawCandleAiCsvLines(source = {}, timeframe, asOfMs = Date.now(), p
 }
 
 function buildRawCandleAiGhostRules(outputContract = RAW_CANDLE_AI_OUTPUT_CONTRACT) {
-    return `=== GHOST MACHINE STRATEGY RULES === V6.2 (DIRECTIONAL LIQUIDITY TARGETS)
+    return `=== GHOST MACHINE STRATEGY RULES === V6.3 (DIRECTIONAL LIQUIDITY TARGETS)
 ===  ABSOLUTE SYSTEM OVERRIDE: STRICT JSON ONLY  ===
 1. OUTPUT FORMAT: one valid, pretty-printed JSON object inside ONE markdown
    code block labelled json.
@@ -20499,6 +20499,14 @@ Offer the best genuinely actionable limit setup supported by this packet.
 Never present a conditional swing order as today's active opportunity. Use only
 this packet's quote and closed candles; Search cannot replace the packet's prices.
 Do not guarantee a setup exists. Return NO_TRADE when the hard gates fail.
+
+=== AS-OF LOCK (MANDATORY) ===
+This packet is a frozen market snapshot. Evaluate freshness ONLY against its
+SERVER_TIME_UTC and its closed 5M rows. Do not use your own current clock, the
+chat timestamp, or a later candle you cannot see in this packet. Time passing
+after the packet was generated is never, by itself, a STALE_PACKET_RESCAN reason.
+If the packet's own quote/reference checks are consistent at SERVER_TIME_UTC,
+continue to select the best valid pending limit from this packet.
 
 === REASONING PROTOCOL ===
 

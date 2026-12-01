@@ -749,7 +749,8 @@ describe('canonical Telegram AI pack', () => {
         expect(pack.markdown).toContain('=== AI TRADING PACKET: RAW CANDLE AI ===');
         expect(pack.markdown).toContain('V2_STRATEGY_MODE=RAW_CANDLE_AI');
         expect(pack.markdown).toContain('CANDIDATE_LIST_ENGINE=DISABLED');
-        expect(pack.markdown).toContain('=== GHOST MACHINE STRATEGY RULES === V6.2');
+        expect(pack.markdown).toContain('=== GHOST MACHINE STRATEGY RULES === V6.3');
+        expect(pack.markdown).toContain('This packet is a frozen market snapshot.');
         expect(pack.markdown).toContain('=== JSON CONTRACT ===');
         expect(pack.markdown).not.toContain('RAW_CANDLE_CURRENT_OPPORTUNITY_V5.8');
     });
