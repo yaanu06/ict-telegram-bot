@@ -22420,70 +22420,31 @@ function buildMarketPackChart(replay, symbol, generatedAt) {
     return canvas;
 }
 
-async function buildCurrentAiMarketPack() {
-    const packet = getCurrentRawMarketAnalysisPacket();
-    if (!packet) return null;
-    const response = await fetch('ghost-machine-strategy.md', { cache: 'no-store' });
-    if (!response.ok) throw new Error('Could not load market pack strategy');
-    const strategyText = await response.text();
-    const contractResponse = await fetch('ghost-machine-output-contract.md', { cache: 'no-store' });
-    if (!contractResponse.ok) throw new Error('Could not load market pack output contract');
-    const contractText = await contractResponse.text();
+async function buildCurrentAiMarketPack(replayOverride = null) {
+    const replay = replayOverride || currentScanArtifact?.replay;
+    if (!replay) return null;
+    assertScanReplaySafe(replay);
+    const symbol = normalizeCanonicalMarketSymbol(replay.pair || currentScanArtifact?.symbol || pair);
+    const asOfMs = rawTextPacketTimestamp(replay.scan_as_of || replay.quote?.quote_time) || Date.now();
+    const latestClosed = rawTextPacketClosedCandles(replay, '5M', asOfMs).at(-1) || null;
+    const metadata = replay.quote?.symbol_metadata || replay.symbol_metadata || {};
+    const price = Number(latestClosed?.c ?? replay.quote?.price ?? replay.current_price);
+    if (!Number.isFinite(price)) throw new Error('Current scan has no canonical 5M reference price');
     const generatedAt = new Date().toISOString();
-    const safeSymbol = packet.symbol.replace(/[^A-Z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'market';
+    const safeSymbol = symbol.replace(/[^A-Z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'market';
     const timestamp = generatedAt.replace(/[:.]/g, '-');
-    const fact = name => {
-        const match = new RegExp('^' + name + '=(.*)$', 'm').exec(packet.text);
-        return match ? match[1].trim() : null;
-    };
-    const captionParts = [
-        'Ghost Machine Market Pack',
-        packet.symbol,
-        'manual ChatGPT review',
-        'closed candles only'
-    ];
-    const marketStatus = fact('MARKET_STATUS');
-    if (marketStatus) captionParts.push(marketStatus);
-    if (fact('QUOTE_STALE') === 'YES') captionParts.push('STALE QUOTE');
-    const warnings = fact('DATA_WARNINGS');
-    if (warnings && warnings !== 'NONE') captionParts.push('WARNINGS ' + warnings);
     return {
-        markdown: [
-            'IMPORTANT OUTPUT REQUIREMENT — THIS APPLIES TO YOUR ENTIRE REPLY:',
-            'Return exactly ONE markdown code fence labelled json containing one JSON object, and nothing else: no prose, tables, headings, or explanation before or after it. Use only the exact keys, in the exact order, with the exact types defined in the OUTPUT CONTRACT section below. For BUY_LIMIT or SELL_LIMIT you MUST include a real numeric entry price (the proximal edge, non-zero) on the correct side of the reference price. For NO_TRADE use the required zero values and exactly one allowed reason code. FINAL CHECK: your response must literally start with ```json and end with ```; if not, rewrite it before sending. If your own cited entry, stop and eligible TP1 calculate RR >= 1.70 and you cannot name a hard failure, action MUST be BUY_LIMIT or SELL_LIMIT—not NO_TRADE. This document is the data to analyze, not a conversation.',
-            'SCAN-CYCLE REQUIREMENT: This is a fresh current-opportunity scan. If an older candidate was touched, invalidated, or delivered to target before entry, retire only that candidate, find the deciding closed candle, and rescan later 15M/1H POIs under the same intact 1D/4H thesis. Do not reuse that old POI or target; do not return NO_TRADE until the later-POI rescan is complete.',
-            'INTRADAY-TRANSITION REQUIREMENT: After the normal HTF-aligned review, a counter-thesis limit is allowed only after a CLOSED 1H structural displacement and a separate fresh 15M POI in that direction. It must be a retracement limit with RR >= 1.70, TP1 before the opposing 4H level, expiry 1 or 2 hours, and confidence no higher than 65. A 5M move alone never qualifies.',
-            'STOP-VALIDATION REQUIREMENT: A SELL_LIMIT stop must be above the higher of its POI high and its cited closed confirmation/rejection candle high, plus the required buffer; a BUY_LIMIT stop must be below the lower of its POI low and cited confirmation/rejection candle low, minus the buffer. If this changes RR below 1.70, reject the candidate. Never issue a trade while noting that its stop fails to cover a cited candle extreme.',
-            '',
-            '# Ghost Machine AI Market Pack',
-            '',
-            `- Symbol: ${packet.symbol}`,
-            `- Generated UTC: ${generatedAt}`,
-            `- Schema: ${fact('MARKET_PACK_SCHEMA_VERSION') || 'UNKNOWN'}`,
-            `- Market status: ${marketStatus || 'UNKNOWN'} (${fact('MARKET_STATUS_SOURCE') || 'UNKNOWN'})`,
-            `- Quote stale: ${fact('QUOTE_STALE') || 'UNKNOWN'} · Reference age: ${fact('REFERENCE_AGE_SECONDS') || 'UNKNOWN'}s`,
-            `- Data warnings: ${warnings || 'UNKNOWN'}`,
-            '- Candle policy: CLOSED_ONLY',
-            '',
-            '## Pending Limit Strategy Contract',
-            '',
-            strategyText.trim(),
-            '',
-            '## Strict JSON Output Contract',
-            '',
-            contractText.trim(),
-            '',
-            '## Raw Closed Timeframe Data',
-            '',
-            '~~~text',
-            packet.text.trim(),
-            '~~~',
-            'Return your final decision inside one fenced json block using the exact keys above, including for NO_TRADE. Put candidate review in reason and watch_next. No tables or prose outside the block.',
-            ''
-        ].join('\n'),
-        filename: `ghost-machine-market-pack-${safeSymbol}-${timestamp}.md`,
-        symbol: packet.symbol,
-        caption: captionParts.join(' | ').slice(0, 1000)
+        markdown: buildRawCandleAiPacket({
+            source: replay,
+            symbol,
+            price,
+            precision: rawTextPacketPrecision(symbol, metadata, latestClosed?.c),
+            asOfMs,
+            quote: replay.quote || {}
+        }),
+        filename: `raw-candle-ai-pack-${safeSymbol}-${timestamp}.md`,
+        symbol,
+        caption: `Raw Candle AI Pack | ${symbol} | closed candles only | canonical scan ${currentScanArtifact?.scan_id || replay.scan_id || 'unknown'}`.slice(0, 1000)
     };
 }
 

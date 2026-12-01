@@ -15,9 +15,9 @@ Latest pushed commit at handoff: `f5eba7e Verify per-pair market pack facts`
 
 ## Completed and pushed
 
-- Replaced the delivered legacy V2.7.2/DeepSeek JSON strategy with the single
-  readable pending-limit contract in `ghost-machine-strategy.md`:
-  `PROMPT_CONTRACT_VERSION=RAW_CANDLE_PENDING_LIMIT_V5.0`.
+- Retired the legacy V5.8 external ChatGPT strategy and output-contract files.
+  Telegram now sends the canonical raw-candle V6 packet generated from the
+  current scan replay; no separate static strategy can override it.
 - Removed the duplicate packet prompt version headers; data builders use
   `MARKET_PACK_SCHEMA_VERSION=MARKET_PACK_SCHEMA_V1`.
 - Added prompt lint coverage; it rejects retired V2.7.2/DeepSeek/parser and
@@ -42,7 +42,8 @@ Latest pushed commit at handoff: `f5eba7e Verify per-pair market pack facts`
 
 - `script.js`: packet builders (`buildRawCandleAiPacket`,
   `buildRawTextMarketAnalysisPacket`), FACTS/SWING MAP, logging, monitor.
-- `ghost-machine-strategy.md`: the active pending-limit strategy contract embedded in the pack.
+- `script.js`: the canonical raw-candle V6 rules are embedded in the packet built
+  from the current scan replay.
 - `index.html`: pack send controls (manual AI result log UI removed).
 - `server/proxy.js`: `/api/telegram/notify` route.
 - `script.test.js`, `server/proxy.test.js`: regression coverage.
