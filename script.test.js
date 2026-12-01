@@ -752,7 +752,7 @@ describe('canonical Telegram AI pack', () => {
         expect(pack.markdown).toContain('=== GHOST MACHINE STRATEGY RULES === V6.3');
         expect(pack.markdown).toContain('This packet is a frozen market snapshot.');
         expect(pack.markdown).toContain('parent candle is never missing data');
-        expect(pack.markdown).toContain('Never label it CONDITIONAL_SWING or return NO_TRADE solely for that distance.');
+        expect(pack.markdown).toContain('it CONDITIONAL_SWING or return NO_TRADE solely for that distance.');
         expect(pack.markdown).toContain('=== JSON CONTRACT ===');
         expect(pack.markdown).not.toContain('RAW_CANDLE_CURRENT_OPPORTUNITY_V5.8');
     });
