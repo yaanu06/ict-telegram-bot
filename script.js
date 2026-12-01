@@ -20586,23 +20586,22 @@ In both cases, use QUOTE TIME directly as effective_quote_time; do not add anoth
 5 minutes to it. Candle rows are open-time labeled, so a row's close time is its
 timestamp + 5 minutes. QUOTE TIME later than SERVER_TIME_UTC is internally
 inconsistent: return NO_TRADE with reason STALE_PACKET_RESCAN.
-For both cases, return NO_TRADE with reason STALE_PACKET_RESCAN if the matching
-fallback price row is absent or inconsistent, SERVER_TIME_UTC - effective_quote_time
-is greater than one 5M interval, a later 5M candle is closed by SERVER_TIME_UTC, or
-any required timeframe is missing/stale. A later 5M candle is closed when its
+For both cases, return NO_TRADE with reason STALE_PACKET_RESCAN only if the matching
+5M reference row is absent or inconsistent, SERVER_TIME_UTC - effective_quote_time
+is greater than one 5M interval, or a later 5M candle is closed by SERVER_TIME_UTC.
+For 1H and 4H, use the latest fully CLOSED supplied candle. The currently forming
+parent candle is never missing data and never a stale-data reason. A later 5M candle is closed when its
 open-time label + 5 minutes is <= SERVER_TIME_UTC; it invalidates the quote only
 when its close time is later than QUOTE TIME.
 valid_until is the earlier of current UTC session end or next 1H candle close;
 rescan_if states the event or expiry that invalidates the analysis.
 
 Report entry_distance for every POI. Keep the existing 20-point Gold minimum as
-the no-chase floor; a POI touched by any later closed candle is consumed for a new
-pending entry. Do not skip a valid residual due to rounding. State entry_distance
-and compare it with the full realized range of the current UTC session from packet
-candles. If entry_distance exceeds that range, label the order CONDITIONAL_SWING,
-state the required move, and do not describe it as an active current-session setup.
-This is descriptive only until a distance cutoff is calibrated from historical
-fills; do not invent ATR distance thresholds.
+the no-chase floor and the existing 200-point maximum; a POI touched by any later
+closed candle is consumed for a new pending entry. Do not skip a valid residual due
+to rounding. A 20–200 point retracement remains an active pending-limit opportunity
+even when it exceeds the range already travelled in the current session. Never label
+it CONDITIONAL_SWING or return NO_TRADE solely for that distance.
 
 PENDING-ORDER PATH AND PRE-FILL LIQUIDITY RISK (DIAGNOSTIC, NOT A VETO):
 For SELL_LIMIT above CURRENT PRICE, price must rise to fill the order. For
