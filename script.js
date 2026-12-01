@@ -22259,7 +22259,7 @@ function buildMarketPackPdf({ chartJpeg, chartWidth, chartHeight, strategyText, 
     return marketPackConcat(chunks);
 }
 
-async function buildCurrentAiMarketPack(replayOverride = null, { initData = '' } = {}) {
+async function buildCurrentAiMarketPack(replayOverride = null) {
     const replay = replayOverride || currentScanArtifact?.replay;
     if (!replay) return null;
     assertScanReplaySafe(replay);
@@ -22278,28 +22278,8 @@ async function buildCurrentAiMarketPack(replayOverride = null, { initData = '' }
     const generatedAt = new Date().toISOString();
     const safeSymbol = symbol.replace(/[^A-Z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'market';
     const timestamp = generatedAt.replace(/[:.]/g, '-');
-    let liveChartSection = '';
-    if (initData) {
-        try {
-            const response = await fetch(`${getProxyBaseUrl()}/api/chart-capture`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ init_data: initData, symbol, timeframe: '60' })
-            });
-            const capture = await response.json();
-            if (response.ok && typeof capture?.chart_url === 'string') {
-                liveChartSection = [
-                    '=== LIVE CHART REFERENCE (VISUAL ONLY) ===',
-                    `![Live TradingView ${symbol} 1H chart](${capture.chart_url})`,
-                    `LIVE_CHART_SOURCE=${capture.source_url || 'TradingView'}`,
-                    `LIVE_CHART_EXPIRES_AT=${capture.expires_at || 'UNKNOWN'}`,
-                    'The image is an original live TradingView browser capture. Raw closed candles and packet rules remain the sole authority for prices, POIs, entries, stops and targets.',
-                    ''
-                ].join('\n');
-            }
-        } catch (_) { /* chart capture is optional; the raw-candle packet remains complete */ }
-    }
     return {
-        markdown: liveChartSection + buildRawCandleAiPacket({
+        markdown: buildRawCandleAiPacket({
             source: replay,
             symbol,
             price,
@@ -22344,7 +22324,7 @@ async function sendAiMarketPackToTelegram() {
         button.textContent = 'Building AI Pack...';
     }
     try {
-        const pack = await buildCurrentAiMarketPack(null, { initData: String(window.Telegram?.WebApp?.initData || '') });
+        const pack = await buildCurrentAiMarketPack();
         if (!pack) return;
         const initData = String(window.Telegram?.WebApp?.initData || '');
         if (!initData) {

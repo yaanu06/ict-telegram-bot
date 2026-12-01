@@ -30,10 +30,6 @@ services:
         value: http://127.0.0.1:8790
       - key: TV_AUTH_TOKEN
         sync: false
-      - key: CHART_CAPTURE_ENABLED
-        value: "true"
-      - key: CHART_CAPTURE_TTL_SECONDS
-        value: "1800"
       - key: PROXY_TVKIT_MAX_REQUESTS
         value: "120"
       - key: PROXY_UPSTREAM_TIMEOUT_MS

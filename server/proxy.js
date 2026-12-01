@@ -8,7 +8,6 @@ const { URL } = require('node:url');
 const { createAuditStore } = require('./audit-store');
 const { createGhostMcpNodeHandler } = require('./ghost-mcp');
 const { createKronosWorker, DEFAULT_MODEL: DEFAULT_KRONOS_MODEL, configuredModel: configuredKronosModel } = require('./kronos-worker');
-const { captureTradingViewChart } = require('./tradingview-chart-capture');
 
 const TIMEFRAME_INTERVALS = new Set(['1min', '5min', '15min', '1h', '4h', '1day', '1week']);
 // The market analyst sends a bounded, machine-readable evidence package. Its
@@ -27,7 +26,6 @@ const DEFAULT_TWELVE_MAX_REQUESTS = 50;
 const DEFAULT_TVKIT_MAX_REQUESTS = 120;
 const DEFAULT_AI_PROVIDER = 'GEMINI';
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
-const DEFAULT_CHART_CAPTURE_TTL_SECONDS = 1800;
 const PUBLIC_ROOT = path.resolve(__dirname, '..');
 const PUBLIC_ASSETS = {
     '/': { file: 'index.html', type: 'text/html; charset=utf-8' },
@@ -121,12 +119,6 @@ function createRateLimiter({ now = () => Date.now(), windowMs = DEFAULT_WINDOW_M
         buckets.set(key, prior);
         return { allowed: prior.count <= maxRequests, remaining: Math.max(0, maxRequests - prior.count) };
     };
-}
-
-function publicRequestOrigin(req) {
-    const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim() || 'https';
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
-    return host && /^[a-z0-9.:-]+$/i.test(host) ? `${proto === 'http' ? 'http' : 'https'}://${host}` : '';
 }
 
 function readBody(req) {
@@ -405,9 +397,6 @@ function createProxyServer({ env = process.env, fetchImpl = globalThis.fetch, no
     const geminiModel = String(env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim() || DEFAULT_GEMINI_MODEL;
     const twelveBase = String(env.TWELVE_DATA_BASE_URL || 'https://api.twelvedata.com').replace(/\/$/, '');
     const tvkitBase = String(env.TVKIT_BASE_URL || '').trim().replace(/\/$/, '');
-    const chartCaptureEnabled = String(env.CHART_CAPTURE_ENABLED || 'false').toLowerCase() === 'true';
-    const chartCaptureTtlMs = Math.max(60, Math.min(3600, Number(env.CHART_CAPTURE_TTL_SECONDS || DEFAULT_CHART_CAPTURE_TTL_SECONDS) || DEFAULT_CHART_CAPTURE_TTL_SECONDS)) * 1000;
-    const chartCaptures = new Map();
     const deepSeekUrl = String(env.DEEPSEEK_API_URL || 'https://api.deepseek.com/chat/completions');
     // Keep the server deadline below the browser's 45s AI deadline so an
     // upstream timeout is returned as a typed 504 instead of becoming a
@@ -501,16 +490,6 @@ function createProxyServer({ env = process.env, fetchImpl = globalThis.fetch, no
             return;
         }
         if (req.method === 'GET' && publicAssetResponse(res, requestUrl.pathname, env)) return;
-        if (req.method === 'GET' && requestUrl.pathname.startsWith('/api/chart-captures/')) {
-            const token = requestUrl.pathname.slice('/api/chart-captures/'.length).replace(/\.png$/, '');
-            const record = chartCaptures.get(token);
-            if (!record || record.expires_at <= now()) {
-                chartCaptures.delete(token);
-                return jsonResponse(res, 404, { error: 'chart capture expired' }, origin);
-            }
-            res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'private, max-age=300', 'X-Content-Type-Options': 'nosniff' });
-            return res.end(record.png);
-        }
         if (req.method === 'GET' && requestUrl.pathname === '/health') {
             const kronos = kronosWorker.diagnostics();
             return jsonResponse(res, 200, {
@@ -539,32 +518,6 @@ function createProxyServer({ env = process.env, fetchImpl = globalThis.fetch, no
             }, origin);
         }
         try {
-            if (req.method === 'POST' && requestUrl.pathname === '/api/chart-capture') {
-                if (!chartCaptureEnabled) return jsonResponse(res, 503, { error: 'live chart capture is disabled' }, origin);
-                if (!telegramBotToken) return jsonResponse(res, 503, { error: 'Telegram delivery is not configured' }, origin);
-                const raw = await readBody(req);
-                let body;
-                try { body = JSON.parse(raw || '{}'); } catch { return jsonResponse(res, 400, { error: 'request body must be valid JSON' }, origin); }
-                const auth = validateTelegramInitData(body?.init_data, telegramBotToken, now());
-                if (!auth.valid) return jsonResponse(res, 401, { error: auth.reason }, origin);
-                const captured = await captureTradingViewChart({
-                    symbol: body?.symbol,
-                    timeframe: body?.timeframe || '60',
-                    executablePath: String(env.CHROMIUM_PATH || '/usr/bin/chromium')
-                });
-                const token = crypto.randomBytes(24).toString('hex');
-                const expiresAt = now() + chartCaptureTtlMs;
-                chartCaptures.set(token, { png: captured.png, expires_at: expiresAt });
-                for (const [key, value] of chartCaptures) if (value.expires_at <= now()) chartCaptures.delete(key);
-                const base = String(env.PUBLIC_BASE_URL || '').trim().replace(/\/$/, '') || publicRequestOrigin(req);
-                if (!base) return jsonResponse(res, 500, { error: 'public chart URL is unavailable' }, origin);
-                return jsonResponse(res, 201, {
-                    chart_url: `${base}/api/chart-captures/${token}.png`,
-                    expires_at: new Date(expiresAt).toISOString(),
-                    source_url: captured.source_url,
-                    provider_symbol: captured.provider_symbol
-                }, origin);
-            }
             if (req.method === 'GET' && (requestUrl.pathname === '/api/tvkit/quote' || requestUrl.pathname === '/api/tvkit/time_series' || requestUrl.pathname === '/api/tvkit/snapshot')) {
                 const result = await requestTvkit({
                     pathname: requestUrl.pathname,
