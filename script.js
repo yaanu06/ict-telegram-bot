@@ -20496,8 +20496,13 @@ Never output literal line breaks inside a JSON string or a second explanation.
 
 === CORE PRINCIPLE ===
 Offer the best genuinely actionable limit setup supported by this packet.
-Never present a conditional swing order as today's active opportunity. Use only
-this packet's quote and closed candles; Search cannot replace the packet's prices.
+This is a pending-limit scan: a qualified retracement zone is an active setup
+BEFORE price reaches it. Do not rename a 20-200 point qualified retracement a
+"conditional swing" merely because it is waiting for price. A setup is only
+conditional when a required hard gate is actually absent (for example, no
+unconsumed POI, no structural stop, no directional target, RR below 2.00, or
+entry outside the instrument-policy distance). Use only this packet's quote
+and closed candles; Search cannot replace the packet's prices.
 Do not guarantee a setup exists. Return NO_TRADE when the hard gates fail.
 
 === AS-OF LOCK (MANDATORY) ===
@@ -20683,6 +20688,18 @@ reason or management. A valid trend-aligned FVG/OB retracement does not require
 CRT, MSNR, CHoCH, or live price confirmation because it is a pending limit.
 Do not refuse a verified setup merely because a long audit cannot be completed.
 
+=== FINAL PENDING-LIMIT DECISION CHECKPOINT ===
+Before returning NO_TRADE, inspect POI 1 through POI 3 from fvg_scan and write
+one factual rejection for EACH. If any ranked POI has all of these facts:
+(a) correct pending side, (b) positive unconsumed/residual width, (c) entry
+distance within INSTRUMENT_POLICY min_distance..max_distance, (d) structural
+far-edge stop, and (e) a genuine unused directional target giving RR >= 2.00,
+you MUST return that BUY_LIMIT or SELL_LIMIT. Waiting for the entry to fill is
+not a missing confirmation and is never a rejection. Do not use session range,
+chat-clock freshness, missing forming parent candles, missing CRT/MSNR/CHoCH,
+or fill_before_cancel=false as an extra veto. In reason and htf_context, name
+the exact selected POI, its residual bounds, entry distance and TP1 RR.
+
 ${outputContract}
 
 === NO_TRADE RULES ===
@@ -20691,8 +20708,9 @@ Return NO_TRADE ONLY IF:
    200 pts of CURRENT_PRICE.
 2. ALL available POIs fail the RR >= 2.00 test.
 3. Every candidate has already been consumed, is too close to place a pending
-   order without chasing, or only a conditional swing setup remains for a later
-   session. fill_before_cancel=false alone is never a NO_TRADE reason.
+   order without chasing, or is outside the instrument-policy maximum distance.
+   Waiting for a valid pending retracement is not a NO_TRADE reason.
+   fill_before_cancel=false alone is never a NO_TRADE reason.
 4. The packet is chronologically inconsistent or has an outdated closed-candle
    reference under Step 4 (reason STALE_PACKET_RESCAN). QUOTE_STALE alone is not
    sufficient when the closed 5M reference remains current.
@@ -22239,120 +22257,6 @@ function buildMarketPackPdf({ chartJpeg, chartWidth, chartHeight, strategyText, 
     ].join('');
     chunks.push(marketPackBytes(xref));
     return marketPackConcat(chunks);
-}
-
-function marketPackCandleValue(candle, shortKey, longKey) {
-    const value = Number(candle?.[shortKey] ?? candle?.[longKey]);
-    return Number.isFinite(value) ? value : null;
-}
-
-function drawMarketPackPanel(ctx, { candles, timeframe, x, y, width, height, precision }) {
-    ctx.fillStyle = '#111827';
-    ctx.fillRect(x, y, width, height);
-    ctx.strokeStyle = '#334155';
-    ctx.strokeRect(x, y, width, height);
-    const valid = candles.map(candle => ({
-        time: rawTextPacketTimestamp(candle?.t ?? candle?.datetime ?? candle?.time),
-        open: marketPackCandleValue(candle, 'o', 'open'),
-        high: marketPackCandleValue(candle, 'h', 'high'),
-        low: marketPackCandleValue(candle, 'l', 'low'),
-        close: marketPackCandleValue(candle, 'c', 'close'),
-        volume: Math.max(0, marketPackCandleValue(candle, 'v', 'volume') || 0)
-    })).filter(candle => candle.time != null && [candle.open, candle.high, candle.low, candle.close].every(Number.isFinite));
-    ctx.fillStyle = '#e2e8f0';
-    ctx.font = 'bold 22px sans-serif';
-    ctx.fillText(`${timeframe} - ${valid.length} closed candles`, x + 14, y + 28);
-    if (!valid.length) {
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '18px sans-serif';
-        ctx.fillText('No valid closed candles', x + 14, y + 62);
-        return;
-    }
-    const chartTop = y + 42;
-    const chartBottom = y + height - 74;
-    const volumeTop = chartBottom + 8;
-    const volumeBottom = y + height - 26;
-    const priceMin = Math.min(...valid.map(candle => candle.low));
-    const priceMax = Math.max(...valid.map(candle => candle.high));
-    const priceRange = Math.max(priceMax - priceMin, Math.abs(priceMax) * 0.000001, 1e-9);
-    const maxVolume = Math.max(...valid.map(candle => candle.volume), 1);
-    ctx.strokeStyle = '#243244';
-    ctx.lineWidth = 1;
-    for (let grid = 0; grid <= 4; grid += 1) {
-        const gy = chartTop + ((chartBottom - chartTop) * grid / 4);
-        ctx.beginPath();
-        ctx.moveTo(x + 8, gy);
-        ctx.lineTo(x + width - 78, gy);
-        ctx.stroke();
-        const price = priceMax - priceRange * grid / 4;
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '14px monospace';
-        ctx.fillText(price.toFixed(precision), x + width - 72, gy + 4);
-    }
-    const plotWidth = width - 98;
-    const slot = plotWidth / valid.length;
-    const bodyWidth = Math.max(2, Math.min(11, slot * 0.65));
-    valid.forEach((candle, index) => {
-        const cx = x + 10 + slot * index + slot / 2;
-        const py = price => chartTop + (priceMax - price) / priceRange * (chartBottom - chartTop);
-        const rising = candle.close >= candle.open;
-        const color = rising ? '#22c55e' : '#ef4444';
-        ctx.strokeStyle = color;
-        ctx.fillStyle = color;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(cx, py(candle.high));
-        ctx.lineTo(cx, py(candle.low));
-        ctx.stroke();
-        const bodyTop = Math.min(py(candle.open), py(candle.close));
-        const bodyHeight = Math.max(1.5, Math.abs(py(candle.open) - py(candle.close)));
-        ctx.fillRect(cx - bodyWidth / 2, bodyTop, bodyWidth, bodyHeight);
-        const volumeHeight = candle.volume / maxVolume * (volumeBottom - volumeTop);
-        ctx.globalAlpha = 0.55;
-        ctx.fillRect(cx - bodyWidth / 2, volumeBottom - volumeHeight, bodyWidth, volumeHeight);
-        ctx.globalAlpha = 1;
-    });
-    const formatTime = value => new Date(value).toISOString().replace('T', ' ').slice(0, 16);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '14px monospace';
-    ctx.fillText(formatTime(valid[0].time), x + 10, y + height - 8);
-    const endLabel = formatTime(valid[valid.length - 1].time);
-    ctx.fillText(endLabel, x + width - 78 - endLabel.length * 8.4, y + height - 8);
-}
-
-function buildMarketPackChart(replay, symbol, generatedAt) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1500;
-    canvas.height = 2000;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Chart rendering is unavailable');
-    ctx.fillStyle = '#07101f';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(`GHOST MACHINE MARKET MAP - ${symbol}`, 38, 50);
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '18px monospace';
-    ctx.fillText(`Generated UTC: ${generatedAt} | CLOSED CANDLES ONLY | no AI-drawn levels`, 38, 82);
-    const asOfMs = rawTextPacketTimestamp(replay?.scan_as_of || replay?.quote?.quote_time) || Date.now();
-    const limits = { '1D': 60, '4H': 80, '1H': 100, '15M': 120, '5M': 120 };
-    const panelHeight = 360;
-    RAW_CANDLE_AI_TIMEFRAMES.forEach((timeframe, index) => {
-        const all = rawTextPacketClosedCandles(replay, timeframe, asOfMs);
-        const candles = all.slice(-limits[timeframe]);
-        const reference = candles[candles.length - 1];
-        const precision = rawTextPacketPrecision(symbol, replay?.symbol_metadata || {}, marketPackCandleValue(reference, 'c', 'close'));
-        drawMarketPackPanel(ctx, {
-            candles,
-            timeframe,
-            x: 34,
-            y: 104 + index * 374,
-            width: 1432,
-            height: panelHeight,
-            precision
-        });
-    });
-    return canvas;
 }
 
 async function buildCurrentAiMarketPack(replayOverride = null) {

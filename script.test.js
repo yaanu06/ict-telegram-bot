@@ -753,6 +753,9 @@ describe('canonical Telegram AI pack', () => {
         expect(pack.markdown).toContain('This packet is a frozen market snapshot.');
         expect(pack.markdown).toContain('parent candle is never missing data');
         expect(pack.markdown).toContain('it CONDITIONAL_SWING or return NO_TRADE solely for that distance.');
+        expect(pack.markdown).toContain('=== FINAL PENDING-LIMIT DECISION CHECKPOINT ===');
+        expect(pack.markdown).toContain('you MUST return that BUY_LIMIT or SELL_LIMIT');
+        expect(pack.markdown).toContain('Waiting for the entry to fill is');
         expect(pack.markdown).toContain('=== JSON CONTRACT ===');
         expect(pack.markdown).not.toContain('RAW_CANDLE_CURRENT_OPPORTUNITY_V5.8');
     });
