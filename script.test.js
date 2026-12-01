@@ -758,8 +758,10 @@ describe('canonical Telegram AI pack', () => {
         expect(pack.markdown).toContain('Waiting for the entry to fill is');
         expect(pack.markdown).toContain('=== RAW-CANDLE ARITHMETIC AUDIT');
         expect(pack.markdown).toContain('=== FINAL RESPONSE GATE (LAST INSTRUCTION) ===');
+        expect(pack.markdown).toContain('=== FINAL JSON CONTRACT (COPY EXACTLY; THIS IS THE RESPONSE SHAPE) ===');
         expect(pack.markdown).toContain('Do not add symbol, strategy, headings, tables, verdicts');
         expect(pack.markdown).toContain('=== JSON CONTRACT ===');
+        expect(pack.markdown.lastIndexOf('=== FINAL JSON CONTRACT')).toBeGreaterThan(pack.markdown.lastIndexOf('=== NO_TRADE RULES ==='));
         expect(pack.markdown).not.toContain('RAW_CANDLE_CURRENT_OPPORTUNITY_V5.8');
     });
 });

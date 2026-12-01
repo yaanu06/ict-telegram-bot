@@ -20700,8 +20700,6 @@ chat-clock freshness, missing forming parent candles, missing CRT/MSNR/CHoCH,
 or fill_before_cancel=false as an extra veto. In reason and htf_context, name
 the exact selected POI, its residual bounds, entry distance and TP1 RR.
 
-${outputContract}
-
 === NO_TRADE RULES ===
 Return NO_TRADE ONLY IF:
 1. There are NO unmitigated or positive-width verified residual POIs within
@@ -20733,7 +20731,10 @@ or any prose outside the code fence. Before selecting NO_TRADE, re-read the
 RAW-CANDLE ARITHMETIC AUDIT and the Candidate List. A positive-width UNTOUCHED
 or PARTIAL FVG on the correct pending side is a real POI, not merely a zone to
 monitor. If it passes the stated 20-200 distance, stop and target RR gates,
-serialize the corresponding BUY_LIMIT or SELL_LIMIT.`.split('\n');
+serialize the corresponding BUY_LIMIT or SELL_LIMIT.
+
+=== FINAL JSON CONTRACT (COPY EXACTLY; THIS IS THE RESPONSE SHAPE) ===
+${outputContract}`.split('\n');
 }
 
 function rawPacketDiagnosticEnabled() {
