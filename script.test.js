@@ -736,6 +736,11 @@ describe('canonical Telegram AI pack', () => {
         const pack = await ctx.buildCurrentAiMarketPack(replay);
         expect(ctx.fetch).not.toHaveBeenCalled();
         expect(pack.filename).toMatch(/^raw-candle-ai-pack-XAU_USD-/);
+        expect(pack.contractFilename).toMatch(/^raw-candle-ai-output-contract-XAU_USD-/);
+        expect(JSON.parse(pack.contractJson)).toMatchObject({
+            contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2',
+            schema_text: expect.stringContaining('"action": "BUY_LIMIT" | "SELL_LIMIT" | "NO_TRADE"')
+        });
         expect(pack.caption).toContain('canonical scan');
         expect(pack.markdown).toContain('=== AI TRADING PACKET: RAW CANDLE AI ===');
         expect(pack.markdown).toContain('V2_STRATEGY_MODE=RAW_CANDLE_AI');
