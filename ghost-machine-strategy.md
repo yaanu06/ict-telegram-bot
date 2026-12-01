@@ -236,12 +236,6 @@ G. Continue through every eligible zone, including newly formed current-session
     - 1H or 4H POI: buffer = max(0.50 * ATR_1H, 2 * SPREAD, 2 * TICK_SIZE).
     If SPREAD or TICK_SIZE is UNKNOWN, use the ATR term and say so in notes.
     Never use fixed pip/point constants; respect ASSET_CLASS and precision.
-    The resulting entry-to-stop distance must also meet the supplied
-    symbol/setup-timeframe volatility floor. If the protected extreme plus its
-    buffer is closer than that floor, extend the stop farther beyond the same
-    protected extreme; do not classify a noise-sized stop as valid merely
-    because it is outside the wick. Recalculate RR from that final stop, or
-    reject the candidate.
 
 === TARGETS ===
 15. Find opposing pools that price has NOT already traded through before this
