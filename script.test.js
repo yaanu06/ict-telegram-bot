@@ -737,7 +737,7 @@ describe('canonical Telegram AI pack', () => {
             return {
                 ok: true,
                 json: async () => ({
-                    contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2',
+                    contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.3',
                     schema_text: '=== JSON CONTRACT ===\n{\n  "action": "BUY_LIMIT" | "SELL_LIMIT" | "NO_TRADE"\n}'
                 })
             };

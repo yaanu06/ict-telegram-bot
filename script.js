@@ -17292,7 +17292,6 @@ const RAW_CANDLE_AI_OUTPUT_CONTRACT = [
 ].join('\n');
 
 const RAW_CANDLE_AI_KILLZONES = Object.freeze([
-    Object.freeze({ name: 'ASIA', start_minutes: 0, end_minutes: 7 * 60 }),
     Object.freeze({ name: 'LONDON', start_minutes: 7 * 60, end_minutes: 11 * 60 }),
     Object.freeze({ name: 'OVERLAP', start_minutes: 11 * 60, end_minutes: 12 * 60 }),
     Object.freeze({ name: 'NEW_YORK', start_minutes: 12 * 60, end_minutes: 15 * 60 })
@@ -20662,93 +20661,22 @@ For Gold use ATR(1H,14), the arithmetic mean of the last 14 closed 1H true range
 TR=max(high-low,abs(high-previous_close),abs(low-previous_close)).
 SELL stop=high edge+buffer; BUY stop=low edge-buffer. Report
 ATR(1H,14)=<number>; SL buffer=<number>; session modifier in session_volatility_check.
-=== LIQUIDITY POOL AND TARGET AUDIT (MANDATORY, DERIVE FROM RAW CANDLES) ===
-Do not use a supplied candidate list; derive the pools from the closed candles.
-Eligible pool classes are: previous-day high/low; completed Asia, London and
-New York session highs/lows; and confirmed 1H and 4H swing highs/lows.
-Verify every macro-header level against its source candle/session. Do not call
-an OB or FVG a liquidity pool. Equal highs/lows are admissible only when the
-printed prices are exactly equal at packet precision; do not invent a tolerance.
+=== TARGET SELECTION (DECISION-CRITICAL) ===
+Derive targets only from the packet's closed candles. For SELL_LIMIT, targets must
+be unused lows below entry; for BUY_LIMIT, targets must be unused highs above entry.
+Use the nearest eligible target as TP1 and never invent a target. If its RR is below
+2.00, continue to the next fresh POI; return NO_TRADE only when every eligible POI
+fails a hard rule: wrong side, consumed POI, invalid structural stop, no directional
+target, RR below 2.00, or stale/inconsistent packet.
 
-Swing definition: in each timeframe's chronological CLOSED candle rows, candle n
-is a swing low only when low[n] < low[n-1] AND low[n] < low[n+1]; it is a swing
-high only when high[n] > high[n-1] AND high[n] > high[n+1]. Use the immediately
-neighboring available closed rows in that same timeframe. Never fabricate a
-missing candle or silently skip a supplied row. If the timestamps have a gap
-between n and n+1, disclose the gap and mark the pivot UNKNOWN unless a closed
-parent-timeframe candle fully covers that gap and its relevant extreme confirms
-the pivot was not breached. In that case set known_at to the later of the right
-neighbor close and parent-candle close, and explain the parent-bar confirmation.
-Otherwise known_at is the right-neighbor close. A pivot is not known before
-known_at. For a daily/session pool, known_at is the close of its source day/session.
-
-For every pool considered, audit_report.liquidity_pools.time is the source
-candle/session open time and known_at is when the level became knowable. Evaluate
-status only with CLOSED candles whose open time is >= known_at; exclude the source
-candle, the confirmation candle, and lower-timeframe bars nested inside either.
-For a low pool, a later low <= the level marks status SWEPT; for a high pool, a
-later high >= the level marks status SWEPT. Equality counts as reached. Set
-swept_at to the first qualifying later candle open time. Use UNUSED and
-swept_at=null only when the supplied post-confirmation candles show no reach.
-Use UNKNOWN, never UNUSED, when source, confirmation, or post-confirmation
-chronology is insufficient. A later bar before known_at never consumes the pool.
-
-Enumerate every eligible opposing pool from ENTRY through and including the
-furthest proposed target in audit_report.liquidity_pools, including closer pools
-that were reached or otherwise excluded. Deduplicate identical prices at packet
-precision; retain all source types/timeframes in the pool name. Every pool record
-must include type=LOW or HIGH, independently of its source name. Do not omit a
-level because another timeframe reports the same price.
-
-TARGET LIQUIDITY SIDE IS A HARD GATE:
-- For SELL_LIMIT, valid targets are UNUSED LOW pools (swing lows, session lows,
-  previous-day low, or equal lows) strictly below ENTRY. Set tpN_pool_type=LOW.
-- For BUY_LIMIT, valid targets are UNUSED HIGH pools (swing highs, session highs,
-  previous-day high, or equal highs) strictly above ENTRY. Set tpN_pool_type=HIGH.
-- A swing/session HIGH below a SELL entry is NOT a target. A swing/session LOW
-  above a BUY entry is NOT a target. Do not use an opposite-side pool just because
-  its numeric price lies between entry and quote. Continue to the nearest eligible
-  pool of the correct type. Keep excluded opposite-side pools in the audit with
-  their true type; never relabel them.
-- For each target, top-level tpN_pool_type must match an UNUSED audit pool at that
-  exact price. For null TP fields, tpN_pool_type must be null. For NO_TRADE, all
-  tpN_pool_type fields must be null.
-
-Within the correct pool type only, sort SELL lows from highest to lowest below
-ENTRY, and BUY highs from lowest to highest above ENTRY. TP1 is the nearest
-eligible price, TP2 the next distinct eligible price, TP3 the next. Never skip an
-UNUSED intermediate eligible pool to reach a farther target or improve RR. If
-fewer than three eligible pools exist, set the remaining TP fields and their
-pool-type fields to null. If the nearest valid TP1 yields RR < 2.00, reject this
-POI and follow the existing POI cascade; do not skip TP1. Never invent targets.
-For SWEPT pools cite swept_at and the candle evidence in htf_context.
-The ladder must be strictly outward: BUY entry<TP1<TP2<TP3; SELL entry>TP1>TP2>TP3.
-For sweeps/rejections cite candle times and actual wick/body sizes. A high that merely
-equals an earlier high is NOT proof of a sweep. No invented confirmations.
-Upper wick=high-max(open,close); lower wick=min(open,close)-low; body=abs(close-open).
-STRONG_IMPULSE requires all last 3 closed 1H volumes >1.5 times the last-20 average
-and large bodies; otherwise use WEAK_RANGE. Web search must not replace packet candles.
-Minimum RR at TP1 = 2.00. If RR < 2.00, discard this POI and cascade
-to the next POI. If ALL POIs fail RR, return NO_TRADE.
+=== NON-VETO DISCLOSURES ===
+Unknown spread/news, unavailable reliable volume, absent CRT/MSNR confirmation, and
+OFF_SESSION status are disclosures—not NO_TRADE reasons. State them briefly in
+reason or management. A valid trend-aligned FVG/OB retracement does not require
+CRT, MSNR, CHoCH, or live price confirmation because it is a pending limit.
+Do not refuse a verified setup merely because a long audit cannot be completed.
 
 ${outputContract}
-
-=== STRUCTURED AUDIT (REPORT ONLY) ===
-Populate audit_report from the SAME closed candles and decision already selected.
-It exposes evidence; it MUST NOT introduce new entry vetoes or change action, prices,
-risk, confidence or the existing Scenario A/Scenario B rules. Missing CRT/MSNR does
-not block a valid FVG/OB continuation. Existing setup-label evidence gates remain.
-Show daily_bias.candles for all last three Daily candles, structure/BOS/CHoCH,
-bullish and bearish sweep records for EACH 1d/4h/1h/15m/5m timeframe, break events
-separately from sweeps, liquidity pools separately from POIs, ranked POIs with reasons,
-selected_poi, CRT/MSNR evidence, risk arithmetic and session handling.
-Supply ten sweep summary records: one BULLISH and one BEARISH per timeframe.
-Use NOT_CONFIRMED with null prices/times for unconfirmed records; use [] when no
-break events or liquidity pools exist. Do not invent evidence to fill the audit.
-selected_poi.rank is null for NO_TRADE. The risk and session audit must agree with
-top-level values. Copy INSTRUMENT_POLICY exactly: it discloses existing distance
-rules only. Gold stays at the current 20/200 raw-price baseline. Other instruments
-are explicitly UNTESTED_LEGACY; do not introduce ATR-based distance defaults.
 
 === NO_TRADE RULES ===
 Return NO_TRADE ONLY IF:
@@ -22433,7 +22361,7 @@ async function buildCurrentAiMarketPack(replayOverride = null) {
     const contractResponse = await fetch('raw-candle-ai-output-contract.json', { cache: 'no-store' });
     if (!contractResponse.ok) throw new Error('Could not load the raw-candle JSON output contract');
     const contract = await contractResponse.json();
-    if (contract?.contract_version !== 'RAW_CANDLE_AI_OUTPUT_V6.2' || typeof contract?.schema_text !== 'string' || !contract.schema_text.includes('=== JSON CONTRACT ===')) {
+    if (contract?.contract_version !== 'RAW_CANDLE_AI_OUTPUT_V6.3' || typeof contract?.schema_text !== 'string' || !contract.schema_text.includes('=== JSON CONTRACT ===')) {
         throw new Error('Raw-candle JSON output contract is invalid');
     }
     const generatedAt = new Date().toISOString();
