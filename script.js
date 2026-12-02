@@ -20733,8 +20733,9 @@ or PARTIAL FVG on the correct pending side is a real POI, not merely a zone to
 monitor. If it passes the stated 20-200 distance, stop and target RR gates,
 serialize the corresponding BUY_LIMIT or SELL_LIMIT.
 
-=== FINAL JSON CONTRACT (COPY EXACTLY; THIS IS THE RESPONSE SHAPE) ===
-${outputContract}`.split('\n');
+=== FINAL RESPONSE REMINDER ===
+Return the exact JSON shape declared at the START of this packet. Do not add
+prose, tables, headings, symbol, strategy, or any key not in that contract.`.split('\n');
 }
 
 function rawPacketDiagnosticEnabled() {
@@ -20794,6 +20795,11 @@ function buildRawCandleAiPacket({ source = {}, symbol, price, precision = 2, asO
     ];
     const lines = [
         '=== AI TRADING PACKET: RAW CANDLE AI ===',
+        '=== RESPONSE JSON CONTRACT (READ FIRST; REQUIRED OUTPUT SHAPE) ===',
+        outputContract,
+        '=== END RESPONSE JSON CONTRACT ===',
+        'The contract above is stored separately in GitHub and merged into this one Markdown packet for this scan. Return that exact JSON shape; do not write analysis prose.',
+        '',
         'MARKET_PACK_SCHEMA_VERSION=MARKET_PACK_SCHEMA_V1',
         'V2_STRATEGY_MODE=' + STRATEGY_MODE_RAW_CANDLE_AI,
         'AUTHORITY_MODE=' + STRATEGY_MODE_RAW_CANDLE_AI,
