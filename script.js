@@ -20480,6 +20480,25 @@ function buildRawCandleAiCsvLines(source = {}, timeframe, asOfMs = Date.now(), p
 }
 
 function buildRawCandleAiGhostRules(outputContract = RAW_CANDLE_AI_OUTPUT_CONTRACT) {
+    // One response contract only: the separate JSON file is merged at the
+    // packet start.  The old V6.3 block below asked for incompatible fields.
+    return [
+        '=== PENDING-LIMIT ANALYSIS INSTRUCTIONS ===',
+        'The response contract at the START of this packet is mandatory and is the only output schema.',
+        'Use only this frozen packet and its CLOSED raw candles. Raw candles win if a summary disagrees.',
+        'This is a pending-limit scan: a fresh zone on the correct side of CURRENT_PRICE is actionable before price reaches it.',
+        'Do not turn a valid BUY_LIMIT or SELL_LIMIT into a watchlist merely because price has not touched it, the session is quiet, no live LTF confirmation exists, or the zone is 20-200 points away.',
+        'Find 1D/4H direction and the opposing draw on liquidity, then choose the best fresh 4H/1H FVG or order block in that direction. A 15M zone may refine, never reverse, that thesis.',
+        'For FVGs, use the supplied arithmetic audit to check lifecycle. A positive-width UNTOUCHED or PARTIAL residual is a real POI. Do not call it consumed unless later same-timeframe wick data reaches the far edge.',
+        'For a bullish POI below price, set BUY_LIMIT at the proximal high edge. For a bearish POI above price, set SELL_LIMIT at the proximal low edge. Entry must remain inside the POI and on the correct side of price.',
+        'Place the stop beyond the far structural invalidation. TP1 is the nearest unused opposing liquidity pool; do not skip it to inflate RR. State genuine numeric geometry.',
+        'Hard NO_TRADE only when data is incomplete, no eligible fresh POI exists, the zone is consumed, structure is genuinely unclear, entry is invalid, active news blocks it, or the best real TP1 RR is below 1.70.',
+        'Session, quote age, unreliable volume, missing live confirmation, and distance within the instrument policy are warnings only; include them in notes and lower confidence, never use them as a pending-limit veto.',
+        'For a valid setup set reason_code to NONE and fill every contract field. For NO_TRADE use one allowed reason_code, null geometry, and name the nearest zone in watch_next.',
+        '=== FINAL RESPONSE GATE ===',
+        'Return exactly one json code block containing exactly the contract object from the start of this packet. No prose, heading, table, or extra keys.'
+    ];
+    /* The V6.3 response format below is unreachable: it conflicts with V5.4.
     return `=== GHOST MACHINE STRATEGY RULES === V6.3 (DIRECTIONAL LIQUIDITY TARGETS)
 ===  ABSOLUTE SYSTEM OVERRIDE: STRICT JSON ONLY  ===
 1. OUTPUT FORMAT: one valid, pretty-printed JSON object inside ONE markdown
@@ -20736,6 +20755,7 @@ serialize the corresponding BUY_LIMIT or SELL_LIMIT.
 === FINAL RESPONSE REMINDER ===
 Return the exact JSON shape declared at the START of this packet. Do not add
 prose, tables, headings, symbol, strategy, or any key not in that contract.`.split('\n');
+    */
 }
 
 function rawPacketDiagnosticEnabled() {
@@ -22314,7 +22334,7 @@ async function buildCurrentAiMarketPack(replayOverride = null) {
     const contractResponse = await fetch('raw-candle-ai-output-contract.json', { cache: 'no-store' });
     if (!contractResponse.ok) throw new Error('Could not load the raw-candle JSON output contract');
     const contract = await contractResponse.json();
-    if (contract?.contract_version !== 'RAW_CANDLE_AI_OUTPUT_V6.2'
+    if (contract?.contract_version !== 'RAW_CANDLE_PENDING_LIMIT_V5.4'
         || typeof contract?.response_requirement !== 'string'
         || typeof contract?.schema_text !== 'string'
         || !contract.response_requirement.includes('exactly one markdown code fence labelled json')

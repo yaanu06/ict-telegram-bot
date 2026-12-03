@@ -737,7 +737,7 @@ describe('canonical Telegram AI pack', () => {
             return {
                 ok: true,
                 json: async () => ({
-                    contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2',
+                    contract_version: 'RAW_CANDLE_PENDING_LIMIT_V5.4',
                     response_requirement: 'Return exactly one markdown code fence labelled json containing exactly one JSON object. Do not include prose before or after the fence.',
                     schema_text: '=== JSON CONTRACT ===\n{\n  "action": "BUY_LIMIT" | "SELL_LIMIT" | "NO_TRADE"\n}'
                 })
@@ -750,19 +750,15 @@ describe('canonical Telegram AI pack', () => {
         expect(pack.markdown).toContain('=== AI TRADING PACKET: RAW CANDLE AI ===');
         expect(pack.markdown).toContain('V2_STRATEGY_MODE=RAW_CANDLE_AI');
         expect(pack.markdown).toContain('CANDIDATE_LIST_ENGINE=DISABLED');
-        expect(pack.markdown).toContain('=== GHOST MACHINE STRATEGY RULES === V6.3');
-        expect(pack.markdown).toContain('This packet is a frozen market snapshot.');
-        expect(pack.markdown).toContain('parent candle is never missing data');
-        expect(pack.markdown).toContain('it CONDITIONAL_SWING or return NO_TRADE solely for that distance.');
-        expect(pack.markdown).toContain('=== FINAL PENDING-LIMIT DECISION CHECKPOINT ===');
-        expect(pack.markdown).toContain('you MUST return that BUY_LIMIT or SELL_LIMIT');
-        expect(pack.markdown).toContain('Waiting for the entry to fill is');
+        expect(pack.markdown).toContain('=== PENDING-LIMIT ANALYSIS INSTRUCTIONS ===');
+        expect(pack.markdown).toContain('fresh zone on the correct side of CURRENT_PRICE is actionable before price reaches it');
+        expect(pack.markdown).toContain('positive-width UNTOUCHED or PARTIAL residual is a real POI');
         expect(pack.markdown).toContain('=== RAW-CANDLE ARITHMETIC AUDIT');
-        expect(pack.markdown).toContain('=== FINAL RESPONSE GATE (LAST INSTRUCTION) ===');
+        expect(pack.markdown).toContain('=== FINAL RESPONSE GATE ===');
         expect(pack.markdown).toContain('=== RESPONSE JSON CONTRACT (READ FIRST; REQUIRED OUTPUT SHAPE) ===');
         expect(pack.markdown).toContain('=== MANDATORY RESPONSE REQUIREMENT ===');
         expect(pack.markdown).toContain('Do not include prose before or after the fence.');
-        expect(pack.markdown).toContain('Do not add symbol, strategy, headings, tables, verdicts');
+        expect(pack.markdown).toContain('No prose, heading, table, or extra keys.');
         expect(pack.markdown).toContain('=== JSON CONTRACT ===');
         expect(pack.markdown.indexOf('=== RESPONSE JSON CONTRACT')).toBeLessThan(pack.markdown.indexOf('======== TIMEFRAME: 1d ========'));
         expect(pack.markdown).not.toContain('RAW_CANDLE_CURRENT_OPPORTUNITY_V5.8');
