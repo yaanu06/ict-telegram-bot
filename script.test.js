@@ -738,6 +738,7 @@ describe('canonical Telegram AI pack', () => {
                 ok: true,
                 json: async () => ({
                     contract_version: 'RAW_CANDLE_AI_OUTPUT_V6.2',
+                    response_requirement: 'Return exactly one markdown code fence labelled json containing exactly one JSON object. Do not include prose before or after the fence.',
                     schema_text: '=== JSON CONTRACT ===\n{\n  "action": "BUY_LIMIT" | "SELL_LIMIT" | "NO_TRADE"\n}'
                 })
             };
@@ -759,6 +760,8 @@ describe('canonical Telegram AI pack', () => {
         expect(pack.markdown).toContain('=== RAW-CANDLE ARITHMETIC AUDIT');
         expect(pack.markdown).toContain('=== FINAL RESPONSE GATE (LAST INSTRUCTION) ===');
         expect(pack.markdown).toContain('=== RESPONSE JSON CONTRACT (READ FIRST; REQUIRED OUTPUT SHAPE) ===');
+        expect(pack.markdown).toContain('=== MANDATORY RESPONSE REQUIREMENT ===');
+        expect(pack.markdown).toContain('Do not include prose before or after the fence.');
         expect(pack.markdown).toContain('Do not add symbol, strategy, headings, tables, verdicts');
         expect(pack.markdown).toContain('=== JSON CONTRACT ===');
         expect(pack.markdown.indexOf('=== RESPONSE JSON CONTRACT')).toBeLessThan(pack.markdown.indexOf('======== TIMEFRAME: 1d ========'));

@@ -22314,9 +22314,20 @@ async function buildCurrentAiMarketPack(replayOverride = null) {
     const contractResponse = await fetch('raw-candle-ai-output-contract.json', { cache: 'no-store' });
     if (!contractResponse.ok) throw new Error('Could not load the raw-candle JSON output contract');
     const contract = await contractResponse.json();
-    if (contract?.contract_version !== 'RAW_CANDLE_AI_OUTPUT_V6.2' || typeof contract?.schema_text !== 'string' || !contract.schema_text.includes('=== JSON CONTRACT ===')) {
+    if (contract?.contract_version !== 'RAW_CANDLE_AI_OUTPUT_V6.2'
+        || typeof contract?.response_requirement !== 'string'
+        || typeof contract?.schema_text !== 'string'
+        || !contract.response_requirement.includes('exactly one markdown code fence labelled json')
+        || !contract.schema_text.includes('=== JSON CONTRACT ===')) {
         throw new Error('Raw-candle JSON output contract is invalid');
     }
+    const mergedOutputContract = [
+        `CONTRACT_VERSION=${contract.contract_version}`,
+        '=== MANDATORY RESPONSE REQUIREMENT ===',
+        contract.response_requirement.trim(),
+        '=== RESPONSE SCHEMA ===',
+        contract.schema_text.trim()
+    ].join('\n');
     const generatedAt = new Date().toISOString();
     const safeSymbol = symbol.replace(/[^A-Z0-9_-]+/gi, '_').replace(/^_+|_+$/g, '') || 'market';
     const timestamp = generatedAt.replace(/[:.]/g, '-');
@@ -22328,7 +22339,7 @@ async function buildCurrentAiMarketPack(replayOverride = null) {
             precision: rawTextPacketPrecision(symbol, metadata, latestClosed?.c),
             asOfMs,
             quote: replay.quote || {},
-            outputContract: contract.schema_text
+            outputContract: mergedOutputContract
         }),
         filename: `raw-candle-ai-pack-${safeSymbol}-${timestamp}.md`,
         symbol,
