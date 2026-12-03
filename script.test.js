@@ -753,6 +753,8 @@ describe('canonical Telegram AI pack', () => {
         expect(pack.markdown).toContain('=== PENDING-LIMIT ANALYSIS INSTRUCTIONS ===');
         expect(pack.markdown).toContain('fresh zone on the correct side of CURRENT_PRICE is actionable before price reaches it');
         expect(pack.markdown).toContain('positive-width UNTOUCHED or PARTIAL residual is a real POI');
+        expect(pack.markdown).toContain('MANDATORY RR REPRICE');
+        expect(pack.markdown).toContain('test a deeper entry within that same fresh POI before rejecting it');
         expect(pack.markdown).toContain('=== RAW-CANDLE ARITHMETIC AUDIT');
         expect(pack.markdown).toContain('=== FINAL RESPONSE GATE ===');
         expect(pack.markdown).toContain('=== RESPONSE JSON CONTRACT (READ FIRST; REQUIRED OUTPUT SHAPE) ===');
