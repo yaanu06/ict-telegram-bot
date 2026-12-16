@@ -989,8 +989,10 @@ describe('manual monitor integration', () => {
     test('handles sell-side zone/DOL semantics and expiry', () => {
         const ctx = monitorContext();
         const sell = { outcome: 'PENDING', action: 'SELL_LIMIT', entry: 110, stop_loss: 112, tp1: 106, poi_zone_low: 109, poi_zone_high: 111, dol_level: 100, generated_at: new Date(asOf - 3600000).toISOString(), expiry_hours: 24 };
-        expect(ctx.evaluateManualPendingOutcome(sell, { t: asOf, h: 112, l: 110, c: 112, is_closed: true }, asOf).outcome).toBe('CANCELLED_ZONE_CONSUMED');
-        expect(ctx.evaluateManualPendingOutcome(sell, { t: asOf, h: 110.5, l: 99, c: 110, is_closed: true }, asOf).outcome).toBe('CANCELLED_DOL_TAPPED');
+        // The wick reaches the 110 sell entry before price reaches the 112
+        // stop, so it is a filled-and-stopped trade, not a pre-entry cancel.
+        expect(ctx.evaluateManualPendingOutcome(sell, { t: asOf, h: 112, l: 110, c: 112, is_closed: true }, asOf).outcome).toBe('SL_HIT');
+        expect(ctx.evaluateManualPendingOutcome(sell, { t: asOf, h: 109.5, l: 99, c: 109, is_closed: true }, asOf).outcome).toBe('CANCELLED_DOL_TAPPED');
         expect(ctx.evaluateManualPendingOutcome(sell, { t: asOf, h: 111, l: 107, c: 109, is_closed: true }, asOf).outcome).toBe('FILLED');
         const expiring = { ...sell, action: 'BUY_LIMIT', entry: 90, stop_loss: 88, tp1: 95, poi_zone_low: 89, poi_zone_high: 91, dol_level: null, generated_at: new Date(asOf - 25 * 3600000).toISOString() };
         const expired = ctx.evaluateManualPendingOutcome(expiring, { t: asOf, h: 101, l: 99, c: 100, is_closed: true }, asOf);

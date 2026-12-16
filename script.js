@@ -21636,6 +21636,59 @@ async function sha256Text(text) {
     return Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2, '0')).join('');
 }
 
+function armManualAiPaperOrder(record = {}, replay = {}) {
+    const action = String(record.action || '').toUpperCase();
+    const signalType = action === 'BUY_LIMIT' ? 'LONG' : action === 'SELL_LIMIT' ? 'SHORT' : null;
+    const entry = Number(record.entry), stopLoss = Number(record.stop_loss), takeProfit1 = Number(record.tp1);
+    const latest5m = rawTextPacketClosedCandles(replay, '5M', rawTextPacketTimestamp(replay.scan_as_of) || Date.now()).at(-1) || null;
+    const currentPrice = Number(latest5m?.c ?? replay.quote?.price ?? replay.current_price);
+    if (!signalType || ![entry, stopLoss, takeProfit1, currentPrice].every(Number.isFinite)) {
+        return { armed: false, reason: 'A valid limit action, entry, stop, TP1, and current scan price are required.' };
+    }
+    const buy = signalType === 'LONG';
+    if ((buy && !(stopLoss < entry && entry < takeProfit1 && entry < currentPrice))
+        || (!buy && !(stopLoss > entry && entry > takeProfit1 && entry > currentPrice))) {
+        return { armed: false, reason: 'The external limit geometry is not valid against this scan price.' };
+    }
+    const risk = Math.abs(entry - stopLoss);
+    const reward = Math.abs(takeProfit1 - entry);
+    const rr = reward / risk;
+    if (!(risk > 0) || !Number.isFinite(rr) || rr < 1.70) {
+        return { armed: false, reason: 'The external limit does not meet the 1.70 minimum RR required by the active pending-limit strategy.' };
+    }
+    const duplicate = validateDuplicatePaperOrder(limitOrder);
+    if (!duplicate.valid) return { armed: false, reason: duplicate.message };
+    const order = {
+        id: `MANUAL_AI:${record.scan_id || Date.now()}`,
+        pair: record.symbol || replay.pair || pair,
+        execution_mode: 'PAPER',
+        signalType,
+        idealEntry: entry,
+        stopLoss,
+        takeProfit1,
+        takeProfit2: Number.isFinite(Number(record.tp2)) ? Number(record.tp2) : null,
+        takeProfit3: Number.isFinite(Number(record.tp3)) ? Number(record.tp3) : null,
+        invalidationPrice: stopLoss,
+        confidence: Number.isFinite(Number(record.confidence)) ? Number(record.confidence) : null,
+        confirmation: 'External AI validated pending limit',
+        patterns: 'RAW_CANDLE_EXTERNAL_AI',
+        distancePct: Math.abs(currentPrice - entry) / currentPrice * 100,
+        createdAt: new Date().toISOString(),
+        source: 'Manual External AI import',
+        symbol_metadata: replay.symbol_metadata || replay.quote?.symbol_metadata || getSymbolMetadata(record.symbol || pair),
+        candidate_id: null,
+        strategy_version: 'RAW_CANDLE_PENDING_LIMIT_V5.4',
+        entry_model: 'PENDING_LIMIT',
+        structural_invalidation: { level: stopLoss, source: 'EXTERNAL_AI_RESPONSE' },
+        fill_price_source: 'LIMIT_ORDER_PRICE',
+        idempotency_key: `PAPER:${normalizeSymbolInput(record.symbol || replay.pair || pair)}|${signalType}|${entry}|${stopLoss}|${takeProfit1}`
+    };
+    saveLimit(order);
+    recordPaperOrderEvent(order, 'ORDER_PENDING', 'MANUAL_EXTERNAL_AI_LIMIT_ARMED');
+    startMonitor();
+    return { armed: true, order, rr };
+}
+
 async function logManualAiResult() {
     const input = document.getElementById('manualAiResultInput');
     const status = document.getElementById('manualAiLogStatus');
@@ -21668,7 +21721,10 @@ async function logManualAiResult() {
         raw_ai_response: rawResponse || null, outcome: 'PENDING'
     };
     if (!appendManualScanLog(record)) { if (status) status.textContent = 'Log storage failed; scan was not changed.'; return; }
-    if (status) status.textContent = `Logged ${record.action}; manual review only.`;
+    const activation = armManualAiPaperOrder(record, replay);
+    if (status) status.textContent = activation.armed
+        ? `Logged and armed ${record.action} paper monitor at ${record.entry}.`
+        : `Logged ${record.action}; paper monitor not armed: ${activation.reason}`;
     ['manualAiResultInput', 'manualAiNotes', 'manualAiReason', 'manualAiEntry', 'manualAiStop', 'manualAiTp1', 'manualAiTp2', 'manualAiTp3', 'manualAiRisk', 'manualAiRr', 'manualAiConfidence', 'manualAiZoneLow', 'manualAiZoneHigh', 'manualAiDol', 'manualAiExpiry'].forEach(id => { const element = document.getElementById(id); if (element) element.value = ''; });
 }
 
@@ -21744,14 +21800,19 @@ function evaluateManualPendingOutcome(record = {}, candle = {}, nowMs = Date.now
     if (![close, high, low, entry].every(Number.isFinite) || !Number.isFinite(timestamp)) return record;
     const buy = String(record.action).toUpperCase() === 'BUY_LIMIT';
     if (record.outcome === 'PENDING') {
-        const zoneConsumed = Number.isFinite(zoneLow) && Number.isFinite(zoneHigh) && (buy ? close < zoneLow : close > zoneHigh);
-        if (zoneConsumed) return { ...record, outcome: 'CANCELLED_ZONE_CONSUMED', closed_at: new Date(timestamp).toISOString(), last_monitored_at: new Date(timestamp).toISOString() };
-        const dolTapped = Number.isFinite(dol) && (buy ? high >= dol : low <= dol);
-        if (dolTapped) return { ...record, outcome: 'CANCELLED_DOL_TAPPED', closed_at: new Date(timestamp).toISOString(), last_monitored_at: new Date(timestamp).toISOString() };
         const created = Date.parse(record.generated_at || '');
         if (Number.isFinite(created) && nowMs - created > Number(record.expiry_hours || 24) * 3600000) return { ...record, outcome: 'UNFILLED_EXPIRED', closed_at: new Date(nowMs).toISOString(), last_monitored_at: new Date(timestamp).toISOString() };
         const filled = buy ? low <= entry : high >= entry;
-        if (!filled) return record;
+        // A candle that reaches the entry has filled the pending limit even
+        // if it subsequently closes beyond the zone.  Resolve its SL/TP
+        // below; do not erase that fill as a pre-entry zone cancellation.
+        if (!filled) {
+            const zoneConsumed = Number.isFinite(zoneLow) && Number.isFinite(zoneHigh) && (buy ? close < zoneLow : close > zoneHigh);
+            if (zoneConsumed) return { ...record, outcome: 'CANCELLED_ZONE_CONSUMED', closed_at: new Date(timestamp).toISOString(), last_monitored_at: new Date(timestamp).toISOString() };
+            const dolTapped = Number.isFinite(dol) && (buy ? high >= dol : low <= dol);
+            if (dolTapped) return { ...record, outcome: 'CANCELLED_DOL_TAPPED', closed_at: new Date(timestamp).toISOString(), last_monitored_at: new Date(timestamp).toISOString() };
+            return record;
+        }
     }
     const stopHit = Number.isFinite(stop) && (buy ? low <= stop : high >= stop);
     const tpHit = Number.isFinite(tp1) && (buy ? high >= tp1 : low <= tp1);
