@@ -20495,6 +20495,7 @@ function buildRawCandleAiGhostRules(outputContract = RAW_CANDLE_AI_OUTPUT_CONTRA
         'Place the stop beyond the far structural invalidation. TP1 is the nearest unused opposing liquidity pool; do not skip it to inflate RR. State genuine numeric geometry.',
         'Hard NO_TRADE only when data is incomplete, no eligible fresh POI exists, the zone is consumed, structure is genuinely unclear, entry is invalid, active news blocks it, or the best real TP1 RR is below 1.70.',
         'Session, quote age, unreliable volume, missing live confirmation, and distance within the instrument policy are warnings only; include them in notes and lower confidence, never use them as a pending-limit veto.',
+        'DISTANCE NON-VETO OVERRIDE: INSTRUMENT_POLICY min_distance and max_distance are calibration metadata, not hard entry gates. Never return NO_VALID_ENTRY, RR_TOO_LOW, or NO_TRADE solely because a fresh POI is closer than min_distance or farther than max_distance. If its structural stop and nearest unused TP1 genuinely reach 1.70R, serialize the BUY_LIMIT or SELL_LIMIT and disclose the distance as a warning only.',
         'For a valid setup set reason_code to NONE and fill every contract field. For NO_TRADE use one allowed reason_code, null geometry, and name the nearest zone in watch_next.',
         '=== FINAL RESPONSE GATE ===',
         'Return exactly one json code block containing exactly the contract object from the start of this packet. No prose, heading, table, or extra keys.'

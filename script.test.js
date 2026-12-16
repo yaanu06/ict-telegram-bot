@@ -757,6 +757,8 @@ describe('canonical Telegram AI pack', () => {
         expect(pack.markdown).toContain('test a deeper entry within that same fresh POI before rejecting it');
         expect(pack.markdown).toContain('SHALLOWEST entry that reaches 1.70R');
         expect(pack.markdown).toContain('proximity/fill likelihood wins once 1.70R is met');
+        expect(pack.markdown).toContain('DISTANCE NON-VETO OVERRIDE');
+        expect(pack.markdown).toContain('Never return NO_VALID_ENTRY');
         expect(pack.markdown).toContain('=== RAW-CANDLE ARITHMETIC AUDIT');
         expect(pack.markdown).toContain('=== FINAL RESPONSE GATE ===');
         expect(pack.markdown).toContain('=== RESPONSE JSON CONTRACT (READ FIRST; REQUIRED OUTPUT SHAPE) ===');
